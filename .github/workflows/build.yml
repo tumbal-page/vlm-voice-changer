@@ -60,6 +60,16 @@ jobs:
             printf 'keyPassword=%s\n' "$SIGNING_KEY_PASSWORD"
           } > signing/release.properties
 
+      - name: Verify restored signing key
+        shell: bash
+        env:
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          sha256sum signing/release.jks
+          keytool -certreq -alias "$SIGNING_KEY_ALIAS" -keystore signing/release.jks -storepass "$SIGNING_STORE_PASSWORD" -keypass "$SIGNING_KEY_PASSWORD" -file /tmp/vlm-signing-check.csr
+
       - name: Build signed release APK on GitHub Actions
         run: ./gradlew --no-daemon :app:assembleRelease
 
