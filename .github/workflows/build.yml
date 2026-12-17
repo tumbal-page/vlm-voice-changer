@@ -19,10 +19,12 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Install Android SDK 37
+      - name: Install Android SDK 36 and AOSP 37 compile stubs
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37" "build-tools;35.0.0"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;35.0.0"
+          cp -a "$ANDROID_HOME/platforms/android-36" "$ANDROID_HOME/platforms/android-37"
+          curl -fL "https://gitlab.com/api/v4/projects/81628475/packages/maven/indi/android/aosp-framework-library/37/aosp-framework-library-37.jar" -o "$ANDROID_HOME/platforms/android-37/android.jar"
 
       - uses: gradle/actions/setup-gradle@v4
 
