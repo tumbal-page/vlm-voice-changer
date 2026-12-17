@@ -51,6 +51,7 @@ android {
     packaging {
         resources {
             excludes += "/META-INF/versions/9/OSGI-INF/MANIFEST.MF"
+            pickFirsts += listOf("/META-INF/LICENSE.md", "/META-INF/NOTICE.md")
         }
     }
 }
