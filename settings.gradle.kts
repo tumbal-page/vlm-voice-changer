@@ -11,6 +11,7 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        maven("https://jitpack.io")
         maven("https://gitlab.com/api/v4/projects/81628475/packages/maven")
     }
 }
