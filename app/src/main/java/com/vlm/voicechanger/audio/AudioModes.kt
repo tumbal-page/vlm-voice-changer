@@ -5,13 +5,6 @@ enum class FeedbackMode {
     UNPROCESSED_FALLBACK,
 }
 
-enum class TestMode {
-    NORMAL,
-    GAIN_HALF,
-    MUTE,
-    TONE_440,
-}
-
 data class AudioMetrics(
     val running: Boolean = false,
     val status: String = "Stopped",

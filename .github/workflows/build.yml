@@ -73,10 +73,8 @@ jobs:
       - name: Build signed release APK on GitHub Actions
         run: ./gradlew --no-daemon :app:assembleRelease
 
-      - name: Run unit tests with the standard mockable Android JAR
-        run: |
-          cp "$ANDROID_HOME/platforms/android-36/android.jar" "$ANDROID_HOME/platforms/android-37/android.jar"
-          ./gradlew --no-daemon :app:testReleaseUnitTest
+      - name: Run signal processor unit tests
+        run: ./gradlew --no-daemon :signal:test
 
       - name: Upload signed APK
         uses: actions/upload-artifact@v4

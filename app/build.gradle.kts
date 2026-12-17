@@ -65,8 +65,8 @@ kotlin {
 dependencies {
     implementation(project(":virtumic-core"))
     implementation(project(":privilege-hub"))
+    implementation(project(":signal"))
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("org.bouncycastle:bcprov-jdk18on:1.87")
     implementation("org.bouncycastle:bcpkix-jdk18on:1.87")
-    testImplementation("junit:junit:4.13.2")
 }

@@ -20,3 +20,4 @@ rootProject.name = "vlm-voice-changer"
 include(":app")
 include(":virtumic-core")
 include(":privilege-hub")
+include(":signal")
