@@ -1,0 +1,14 @@
+.gradle/
+**/build/
+.cxx/
+.externalNativeBuild/
+.idea/
+local.properties
+signing/
+artifacts/
+profiling/
+.tools/
+*.jks
+*.keystore
+*.log
+.DS_Store

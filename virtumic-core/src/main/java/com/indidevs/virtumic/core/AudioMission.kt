@@ -1,0 +1,26 @@
+package com.indidevs.virtumic.core
+
+import android.media.AudioFormat
+import android.media.MediaRecorder
+
+class AudioMission(
+    val format: AudioFormat,
+    val excludedUid: Int? = null,
+    presets: IntArray? = null,
+) {
+    val presets: IntArray = if (!presets.isNullOrEmpty()) presets else DEFAULT_PRESETS
+
+    fun withFormat(newFormat: AudioFormat): AudioMission =
+        AudioMission(newFormat, excludedUid, presets)
+
+    companion object {
+        val DEFAULT_PRESETS = intArrayOf(
+            MediaRecorder.AudioSource.DEFAULT,
+            MediaRecorder.AudioSource.MIC,
+            MediaRecorder.AudioSource.CAMCORDER,
+            MediaRecorder.AudioSource.VOICE_RECOGNITION,
+            MediaRecorder.AudioSource.VOICE_COMMUNICATION,
+            MediaRecorder.AudioSource.VOICE_PERFORMANCE,
+        )
+    }
+}
