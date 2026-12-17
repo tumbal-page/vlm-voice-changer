@@ -25,7 +25,7 @@ class TestSignalProcessorTest {
 
         val tone = ShortArray(960)
         processor.process(tone, tone.size, TestMode.TONE_440)
-        assertEquals(0, tone[0])
+        assertEquals(0, tone[0].toInt())
         assertTrue(tone.any { it > 11_000 })
         assertTrue(tone.any { it < -11_000 })
     }
