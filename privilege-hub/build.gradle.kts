@@ -5,7 +5,7 @@ plugins {
 
 android {
     namespace = "com.indidevs.android.privilegehub"
-    compileSdk = 35
+    compileSdk = 37
 
     defaultConfig {
         minSdk = 33

@@ -7,7 +7,7 @@ plugins {
 
 android {
     namespace = "com.vlm.voicechanger"
-    compileSdk = 35
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.vlm.voicechanger"

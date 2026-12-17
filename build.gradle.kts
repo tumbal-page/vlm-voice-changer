@@ -3,3 +3,12 @@ plugins {
     id("com.android.library") version "8.7.3" apply false
     kotlin("android") version "2.1.0" apply false
 }
+
+allprojects {
+    configurations.all {
+        resolutionStrategy.force(
+            "androidx.core:core:1.13.1",
+            "androidx.core:core-ktx:1.13.1",
+        )
+    }
+}
