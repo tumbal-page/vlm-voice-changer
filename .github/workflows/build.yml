@@ -24,6 +24,20 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;35.0.0"
           cp -a "$ANDROID_HOME/platforms/android-36" "$ANDROID_HOME/platforms/android-37"
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          root = Path(os.environ["ANDROID_HOME"]) / "platforms/android-37"
+          package = root / "package.xml"
+          package.write_text(package.read_text()
+              .replace("platforms;android-36", "platforms;android-37")
+              .replace("<api-level>36</api-level>", "<api-level>37</api-level>")
+              .replace("Android SDK Platform 36", "Android SDK Platform 37"))
+          build = root / "build.prop"
+          build.write_text(build.read_text()
+              .replace("ro.system.build.version.sdk=36", "ro.system.build.version.sdk=37")
+              .replace("ro.build.version.sdk=36", "ro.build.version.sdk=37"))
+          PY
           curl -fL "https://gitlab.com/api/v4/projects/81628475/packages/maven/indi/android/aosp-framework-library/37/aosp-framework-library-37.jar" -o "$ANDROID_HOME/platforms/android-37/android.jar"
 
       - uses: gradle/actions/setup-gradle@v4
