@@ -8,7 +8,7 @@ class AudioMission(
     val excludedUid: Int? = null,
     presets: IntArray? = null,
 ) {
-    val presets: IntArray = if (!presets.isNullOrEmpty()) presets else DEFAULT_PRESETS
+    val presets: IntArray = if (presets != null && presets.isNotEmpty()) presets else DEFAULT_PRESETS
 
     fun withFormat(newFormat: AudioFormat): AudioMission =
         AudioMission(newFormat, excludedUid, presets)
