@@ -8,7 +8,7 @@ import java.util.Date
 import java.util.Locale
 
 class ProfilingCsv(context: Context) {
-    private val directory = File(context.getExternalFilesDir("profiling") ?: File(context.filesDir, "profiling"))
+    private val directory = context.getExternalFilesDir("profiling") ?: File(context.filesDir, "profiling")
     private val timestamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
     private val file = File(directory, "vlm-stage1-$timestamp.csv")
     private var writer: BufferedWriter? = null

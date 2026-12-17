@@ -9,7 +9,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.AudioFormat
 import android.media.AudioRecord
-import android.media.AudioRecordingCallback
+import android.media.AudioManager
 import android.media.AudioRecordingConfiguration
 import android.media.AudioTimestamp
 import android.media.AudioTrack
@@ -61,7 +61,7 @@ class PassThroughService : Service() {
     private var audioRecord: AudioRecord? = null
     private var audioTrack: AudioTrack? = null
     private var micHandle: VMicHandle? = null
-    private var recordingCallback: AudioRecordingCallback? = null
+    private var recordingCallback: AudioManager.AudioRecordingCallback? = null
     private var profilingCsv: ProfilingCsv? = null
 
     override fun onCreate() {
@@ -185,7 +185,7 @@ class PassThroughService : Service() {
                 "Physical AudioRecord is not initialized for source $source"
             }
 
-            val callback = object : AudioRecordingCallback() {
+            val callback = object : AudioManager.AudioRecordingCallback() {
                 override fun onRecordingConfigChanged(configs: List<AudioRecordingConfiguration>) {
                     val matching = configs.filter { it.clientAudioSessionId == input.audioSessionId }
                     if (matching.isNotEmpty()) {
