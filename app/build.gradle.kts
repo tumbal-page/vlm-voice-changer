@@ -8,13 +8,24 @@ plugins {
 android {
     namespace = "com.vlm.voicechanger"
     compileSdk = 37
+    ndkVersion = "27.0.12077973"
 
     defaultConfig {
         applicationId = "com.vlm.voicechanger"
         minSdk = 33
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.1.1-stage1-target-uid"
+        versionCode = 4
+        versionName = "1.2-stage1-global-pitch"
+        ndk {
+            abiFilters += "arm64-v8a"
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
     }
 
     signingConfigs {

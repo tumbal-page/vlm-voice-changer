@@ -2,8 +2,6 @@ package com.vlm.voicechanger.audio
 
 enum class FeedbackMode {
     EXCLUDE_OWN_UID,
-    UNPROCESSED_FALLBACK,
-    TARGET_SOUND_RECORDER,
 }
 
 data class AudioMetrics(
@@ -20,5 +18,6 @@ data class AudioMetrics(
     val chunks: Long = 0,
     val feedbackMode: FeedbackMode = FeedbackMode.EXCLUDE_OWN_UID,
     val testMode: TestMode = TestMode.NORMAL,
+    val pitchSemiTones: Float = 4.0f,
     val profilingPath: String? = null,
 )

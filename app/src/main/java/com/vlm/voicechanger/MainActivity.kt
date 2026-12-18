@@ -11,11 +11,9 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.RadioButton
-import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.TextView
 import com.vlm.voicechanger.audio.AudioMetrics
-import com.vlm.voicechanger.audio.FeedbackMode
 import com.vlm.voicechanger.audio.PassThroughService
 import com.vlm.voicechanger.audio.TestMode
 import kotlinx.coroutines.CoroutineScope
@@ -27,7 +25,6 @@ import java.util.Locale
 
 class MainActivity : Activity() {
     private val mainScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    private var selectedMode = FeedbackMode.EXCLUDE_OWN_UID
     private var pendingStart = false
 
     private lateinit var adbText: TextView
@@ -35,11 +32,6 @@ class MainActivity : Activity() {
     private lateinit var adbButton: Button
     private lateinit var startButton: Button
     private lateinit var stopButton: Button
-    private lateinit var feedbackGroup: RadioGroup
-    private lateinit var testGroup: RadioGroup
-    private lateinit var modeA: RadioButton
-    private lateinit var modeB: RadioButton
-    private lateinit var modeC: RadioButton
     private val testButtons = linkedMapOf<TestMode, RadioButton>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -93,12 +85,12 @@ class MainActivity : Activity() {
         }
 
         content.addView(TextView(this).apply {
-            text = "VLM Stage 1 — Physical Mic → VirtuMic"
+            text = "VLM — Global Mic + Pitch"
             textSize = 21f
             setTypeface(typeface, Typeface.BOLD)
         })
         content.addView(TextView(this).apply {
-            text = "48 kHz • mono • PCM16 • 20 ms chunks • no DSP"
+            text = "48 kHz • mono • PCM16 • 20 ms input • SoundTouch"
             setPadding(0, dp(4), 0, dp(16))
         })
 
@@ -108,42 +100,36 @@ class MainActivity : Activity() {
         content.addView(adbButton)
 
         content.addView(TextView(this).apply {
-            text = "Feedback prevention (restart audio to apply)"
+            text = "Global injection: all apps except VLM. Own UID exclusion prevents mic/injection loopback."
             setTypeface(typeface, Typeface.BOLD)
-            setPadding(0, dp(16), 0, dp(4))
+            setPadding(0, dp(16), 0, dp(8))
         })
-        feedbackGroup = RadioGroup(this)
-        modeA = RadioButton(this).apply {
-            id = View.generateViewId()
-            text = "Mode A — exclude own UID (default)"
-        }
-        modeB = RadioButton(this).apply {
-            id = View.generateViewId()
-            text = "Mode B — presets + UNPROCESSED input"
-        }
-        modeC = RadioButton(this).apply {
-            id = View.generateViewId()
-            text = "Mode C — inject target Perekam (UID)"
-        }
-        feedbackGroup.addView(modeA)
-        feedbackGroup.addView(modeB)
-        feedbackGroup.addView(modeC)
-        feedbackGroup.check(modeA.id)
-        feedbackGroup.setOnCheckedChangeListener { _, checkedId ->
-            selectedMode = when (checkedId) {
-                modeB.id -> FeedbackMode.UNPROCESSED_FALLBACK
-                modeC.id -> FeedbackMode.TARGET_SOUND_RECORDER
-                else -> FeedbackMode.EXCLUDE_OWN_UID
-            }
-        }
-        content.addView(feedbackGroup)
+
+        val pitchLabel = TextView(this)
+        val initialPitch = PassThroughService.pitchSemiTonesFlow.value.toInt()
+        pitchLabel.text = pitchText(initialPitch)
+        content.addView(pitchLabel)
+        content.addView(android.widget.SeekBar(this).apply {
+            max = 24
+            progress = initialPitch + 12
+            setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: android.widget.SeekBar, progress: Int, fromUser: Boolean) {
+                    val pitch = progress - 12
+                    PassThroughService.pitchSemiTonesFlow.value = pitch.toFloat()
+                    pitchLabel.text = pitchText(pitch)
+                }
+
+                override fun onStartTrackingTouch(seekBar: android.widget.SeekBar) = Unit
+                override fun onStopTrackingTouch(seekBar: android.widget.SeekBar) = Unit
+            })
+        })
 
         content.addView(TextView(this).apply {
             text = "Test source (live, no rebuild)"
             setTypeface(typeface, Typeface.BOLD)
             setPadding(0, dp(16), 0, dp(4))
         })
-        testGroup = RadioGroup(this)
+        val testGroup = android.widget.RadioGroup(this)
         val testLabels = linkedMapOf(
             TestMode.NORMAL to "Normal (1.0x)",
             TestMode.GAIN_HALF to "Gain 0.5x",
@@ -162,7 +148,7 @@ class MainActivity : Activity() {
         testButtons.getValue(TestMode.NORMAL).isChecked = true
         content.addView(testGroup)
 
-        startButton = Button(this).apply { text = "2. Start pass-through" }
+        startButton = Button(this).apply { text = "2. Start global pitch pipeline" }
         content.addView(startButton)
         stopButton = Button(this).apply {
             text = "Stop"
@@ -206,7 +192,6 @@ class MainActivity : Activity() {
     private fun startAudio() {
         val intent = Intent(this, PassThroughService::class.java)
             .setAction(PassThroughService.ACTION_START)
-            .putExtra(PassThroughService.EXTRA_FEEDBACK_MODE, selectedMode.name)
         startForegroundService(intent)
     }
 
@@ -216,6 +201,7 @@ class MainActivity : Activity() {
             appendLine("Status: ${metrics.status}")
             appendLine("Mode: ${metrics.feedbackMode}")
             appendLine("Source: ${metrics.testMode}")
+            appendLine("Pitch: ${pitchText(metrics.pitchSemiTones.toInt())}")
             appendLine("isClientSilenced: ${metrics.isClientSilenced?.toString() ?: "unknown"}")
             appendLine("minBufferSize in/out: ${metrics.minInputBytes} / ${metrics.minOutputBytes} bytes")
             appendLine("Avg chunk (read+process+write): ${"%.3f".format(Locale.US, metrics.avgChunkMs)} ms")
@@ -228,20 +214,10 @@ class MainActivity : Activity() {
         }
         startButton.isEnabled = !metrics.running
         stopButton.isEnabled = metrics.running
-        modeA.isEnabled = !metrics.running
-        modeB.isEnabled = !metrics.running
-        modeC.isEnabled = !metrics.running
-        if (metrics.running) {
-            selectedMode = metrics.feedbackMode
-            feedbackGroup.check(
-                when (selectedMode) {
-                    FeedbackMode.EXCLUDE_OWN_UID -> modeA.id
-                    FeedbackMode.UNPROCESSED_FALLBACK -> modeB.id
-                    FeedbackMode.TARGET_SOUND_RECORDER -> modeC.id
-                }
-            )
-        }
     }
+
+    private fun pitchText(pitch: Int): String =
+        "Pitch: ${if (pitch >= 0) "+" else ""}$pitch semitones (live)"
 
     private fun requiredPermissions() = arrayOf(
         Manifest.permission.RECORD_AUDIO,

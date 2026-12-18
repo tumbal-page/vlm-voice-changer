@@ -35,7 +35,6 @@ class PassThroughService : Service() {
     companion object {
         const val ACTION_START = "com.vlm.voicechanger.action.START"
         const val ACTION_STOP = "com.vlm.voicechanger.action.STOP"
-        const val EXTRA_FEEDBACK_MODE = "feedback_mode"
 
         private const val SAMPLE_RATE = 48_000
         private const val CHUNK_FRAMES = SAMPLE_RATE / 50
@@ -46,6 +45,7 @@ class PassThroughService : Service() {
         private val _metrics = MutableStateFlow(AudioMetrics())
         val metrics: StateFlow<AudioMetrics> = _metrics.asStateFlow()
         val testModeFlow = MutableStateFlow(TestMode.NORMAL)
+        val pitchSemiTonesFlow = MutableStateFlow(4.0f)
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -80,12 +80,7 @@ class PassThroughService : Service() {
                 stopPipeline()
                 stopSelf()
             }
-            ACTION_START -> {
-                val mode = intent.getStringExtra(EXTRA_FEEDBACK_MODE)
-                    ?.let { runCatching { FeedbackMode.valueOf(it) }.getOrNull() }
-                    ?: FeedbackMode.EXCLUDE_OWN_UID
-                startPipeline(mode)
-            }
+            ACTION_START -> startPipeline(FeedbackMode.EXCLUDE_OWN_UID)
         }
         return START_NOT_STICKY
     }
@@ -135,6 +130,7 @@ class PassThroughService : Service() {
     private fun runPipeline(mode: FeedbackMode) {
         Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
         var failure: String? = null
+        var pitchProcessor: SoundTouch? = null
         var framesWritten = 0L
         try {
             val inputFormat = AudioFormat.Builder()
@@ -161,12 +157,7 @@ class PassThroughService : Service() {
 
             val mission = AudioMission(
                 format = outputFormat,
-                excludedUid = if (mode == FeedbackMode.EXCLUDE_OWN_UID) Process.myUid() else null,
-                targetUid = if (mode == FeedbackMode.TARGET_SOUND_RECORDER) {
-                    packageManager.getPackageUid("com.android.soundrecorder", 0)
-                } else {
-                    null
-                },
+                excludedUid = Process.myUid(),
             )
             val handle = VMicEngine(application).deployMic(mission)
             micHandle = handle
@@ -175,19 +166,14 @@ class PassThroughService : Service() {
             audioTrack = output
             check(output.state == AudioTrack.STATE_INITIALIZED) { "Injection AudioTrack is not initialized" }
 
-            val source = if (mode == FeedbackMode.UNPROCESSED_FALLBACK) {
-                MediaRecorder.AudioSource.UNPROCESSED
-            } else {
-                MediaRecorder.AudioSource.MIC
-            }
             val input = AudioRecord.Builder()
-                .setAudioSource(source)
+                .setAudioSource(MediaRecorder.AudioSource.MIC)
                 .setAudioFormat(inputFormat)
                 .setBufferSizeInBytes(maxOf(minInput, CHUNK_BYTES * 2))
                 .build()
             audioRecord = input
             check(input.state == AudioRecord.STATE_INITIALIZED) {
-                "Physical AudioRecord is not initialized for source $source"
+                "Physical AudioRecord is not initialized for AudioSource.MIC"
             }
 
             val callback = object : AudioManager.AudioRecordingCallback() {
@@ -206,6 +192,9 @@ class PassThroughService : Service() {
 
             val profiler = ProfilingCsv(this)
             profilingCsv = profiler
+            pitchProcessor = SoundTouch(SAMPLE_RATE, 1).apply {
+                setPitchSemiTones(pitchSemiTonesFlow.value)
+            }
 
             output.play()
             input.startRecording()
@@ -217,12 +206,16 @@ class PassThroughService : Service() {
                 minOutputBytes = minOutput,
                 feedbackMode = mode,
                 testMode = testModeFlow.value,
+                pitchSemiTones = pitchSemiTonesFlow.value,
                 profilingPath = profiler.path,
             )
             updateNotification("Running • $mode")
 
             val buffer = ShortArray(CHUNK_FRAMES)
+            val processedBuffer = ShortArray(CHUNK_FRAMES * 4)
             val signalProcessor = TestSignalProcessor()
+            val processor = checkNotNull(pitchProcessor)
+            var lastPitch = pitchSemiTonesFlow.value
             var chunks = 0L
             var totalChunkNs = 0L
             var totalProcessingNs = 0L
@@ -238,26 +231,44 @@ class PassThroughService : Service() {
                 }
                 if (read == 0) continue
 
+                val currentPitch = pitchSemiTonesFlow.value
                 signalProcessor.process(buffer, read, testModeFlow.value)
-                val processingEndNs = SystemClock.elapsedRealtimeNanos()
+                if (currentPitch != lastPitch) {
+                    processor.setPitchSemiTones(currentPitch)
+                    lastPitch = currentPitch
+                }
+                processor.putSamples(buffer, read)
+                var processingNs = SystemClock.elapsedRealtimeNanos() - readEndNs
+                var writeNs = 0L
+                var producedFrames = 0
 
-                var offset = 0
-                while (offset < read && !stopRequested) {
-                    val written = output.write(buffer, offset, read - offset)
-                    if (written < 0) throw IllegalStateException("AudioTrack.write failed: $written")
-                    if (written == 0) {
-                        Thread.yield()
-                    } else {
-                        offset += written
+                while (!stopRequested) {
+                    val receiveStartNs = SystemClock.elapsedRealtimeNanos()
+                    val produced = processor.receiveSamples(processedBuffer)
+                    processingNs += SystemClock.elapsedRealtimeNanos() - receiveStartNs
+                    if (produced == 0) break
+
+                    val writeStartNs = SystemClock.elapsedRealtimeNanos()
+                    var offset = 0
+                    while (offset < produced && !stopRequested) {
+                        val written = output.write(processedBuffer, offset, produced - offset)
+                        if (written < 0) throw IllegalStateException("AudioTrack.write failed: $written")
+                        if (written == 0) {
+                            Thread.yield()
+                        } else {
+                            offset += written
+                        }
                     }
+                    writeNs += SystemClock.elapsedRealtimeNanos() - writeStartNs
+                    producedFrames += produced
                 }
                 val chunkEndNs = SystemClock.elapsedRealtimeNanos()
                 if (stopRequested) break
 
                 chunks++
-                framesWritten += read
+                framesWritten += producedFrames
                 totalChunkNs += chunkEndNs - chunkStartNs
-                totalProcessingNs += processingEndNs - readEndNs
+                totalProcessingNs += processingNs
                 if (chunks % 10L == 0L) {
                     estimatedQueueMs = estimateOutputQueueMs(output, framesWritten)
                 }
@@ -268,9 +279,10 @@ class PassThroughService : Service() {
                     chunk = chunks,
                     feedbackMode = mode,
                     testMode = testMode,
+                    pitchSemiTones = currentPitch,
                     readMs = (readEndNs - chunkStartNs) / 1_000_000.0,
-                    processingMs = (processingEndNs - readEndNs) / 1_000_000.0,
-                    writeMs = (chunkEndNs - processingEndNs) / 1_000_000.0,
+                    processingMs = processingNs / 1_000_000.0,
+                    writeMs = writeNs / 1_000_000.0,
                     chunkMs = (chunkEndNs - chunkStartNs) / 1_000_000.0,
                     outputQueueMs = estimatedQueueMs,
                     underruns = underruns,
@@ -288,6 +300,7 @@ class PassThroughService : Service() {
                         underruns = underruns,
                         chunks = chunks,
                         testMode = testMode,
+                        pitchSemiTones = currentPitch,
                     )
                 }
                 if (chunks % 50L == 0L) {
@@ -309,6 +322,7 @@ class PassThroughService : Service() {
             runCatching { input?.release() }
             runCatching { output?.stop() }
             runCatching { output?.release() }
+            runCatching { pitchProcessor?.close() }
             runCatching { micHandle?.close() }
             runCatching { profilingCsv?.close() }
             audioRecord = null

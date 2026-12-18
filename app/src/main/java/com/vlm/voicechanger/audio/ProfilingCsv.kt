@@ -19,7 +19,7 @@ class ProfilingCsv(context: Context) {
     init {
         check(directory.exists() || directory.mkdirs()) { "Cannot create profiling directory" }
         writer = file.bufferedWriter().apply {
-            appendLine("elapsed_realtime_ns,chunk,feedback_mode,test_mode,read_ms,processing_ms,write_ms,chunk_ms,output_queue_ms,underruns,is_client_silenced")
+            appendLine("elapsed_realtime_ns,chunk,feedback_mode,test_mode,pitch_semitones,read_ms,processing_ms,write_ms,chunk_ms,output_queue_ms,underruns,is_client_silenced")
             flush()
         }
     }
@@ -30,6 +30,7 @@ class ProfilingCsv(context: Context) {
         chunk: Long,
         feedbackMode: FeedbackMode,
         testMode: TestMode,
+        pitchSemiTones: Float,
         readMs: Double,
         processingMs: Double,
         writeMs: Double,
@@ -43,6 +44,7 @@ class ProfilingCsv(context: Context) {
         current.append(chunk.toString()).append(',')
         current.append(feedbackMode.name).append(',')
         current.append(testMode.name).append(',')
+        current.append(pitchSemiTones.toString()).append(',')
         current.append(readMs.toString()).append(',')
         current.append(processingMs.toString()).append(',')
         current.append(writeMs.toString()).append(',')
