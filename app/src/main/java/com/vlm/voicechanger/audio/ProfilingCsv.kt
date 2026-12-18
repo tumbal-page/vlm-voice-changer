@@ -19,7 +19,7 @@ class ProfilingCsv(context: Context) {
     init {
         check(directory.exists() || directory.mkdirs()) { "Cannot create profiling directory" }
         writer = file.bufferedWriter().apply {
-            appendLine("elapsed_realtime_ns,chunk,feedback_mode,test_mode,pitch_semitones,read_ms,processing_ms,write_ms,chunk_ms,output_queue_ms,underruns,dropped_output_frames,is_client_silenced")
+            appendLine("elapsed_realtime_ns,chunk,feedback_mode,test_mode,pitch_semitones,input_gain_db,output_gain_db,gate_enabled,gate_threshold_db,gate_hold_ms,gate_release_ms,highpass_hz,clarity_gain_db,clarity_frequency_hz,read_ms,processing_ms,write_ms,chunk_ms,output_queue_ms,underruns,dropped_output_frames,is_client_silenced")
             flush()
         }
     }
@@ -31,6 +31,7 @@ class ProfilingCsv(context: Context) {
         feedbackMode: FeedbackMode,
         testMode: TestMode,
         pitchSemiTones: Float,
+        dspSettings: DspSettings,
         readMs: Double,
         processingMs: Double,
         writeMs: Double,
@@ -46,6 +47,15 @@ class ProfilingCsv(context: Context) {
         current.append(feedbackMode.name).append(',')
         current.append(testMode.name).append(',')
         current.append(pitchSemiTones.toString()).append(',')
+        current.append(dspSettings.inputGainDb.toString()).append(',')
+        current.append(dspSettings.outputGainDb.toString()).append(',')
+        current.append(dspSettings.gateEnabled.toString()).append(',')
+        current.append(dspSettings.gateThresholdDb.toString()).append(',')
+        current.append(dspSettings.gateHoldMs.toString()).append(',')
+        current.append(dspSettings.gateReleaseMs.toString()).append(',')
+        current.append(dspSettings.highPassHz.toString()).append(',')
+        current.append(dspSettings.clarityGainDb.toString()).append(',')
+        current.append(dspSettings.clarityFrequencyHz.toString()).append(',')
         current.append(readMs.toString()).append(',')
         current.append(processingMs.toString()).append(',')
         current.append(writeMs.toString()).append(',')

@@ -52,6 +52,7 @@ class PassThroughService : Service() {
         val metrics: StateFlow<AudioMetrics> = _metrics.asStateFlow()
         val testModeFlow = MutableStateFlow(TestMode.NORMAL)
         val pitchSemiTonesFlow = MutableStateFlow(4.0f)
+        val dspSettingsFlow = MutableStateFlow(DspSettings())
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -278,6 +279,7 @@ class PassThroughService : Service() {
             val buffer = ShortArray(CHUNK_FRAMES)
             val processedBuffer = ShortArray(CHUNK_FRAMES * 4)
             val signalProcessor = TestSignalProcessor()
+            val voiceDsp = VoiceDspProcessor()
             val processor = checkNotNull(pitchProcessor)
             var lastPitch = pitchSemiTonesFlow.value
             var chunks = 0L
@@ -296,7 +298,9 @@ class PassThroughService : Service() {
                 if (read == 0) continue
 
                 val currentPitch = pitchSemiTonesFlow.value
+                val dspSettings = dspSettingsFlow.value
                 signalProcessor.process(buffer, read, testModeFlow.value)
+                voiceDsp.preProcess(buffer, read, dspSettings)
                 if (currentPitch != lastPitch) {
                     processor.setPitchSemiTones(currentPitch)
                     lastPitch = currentPitch
@@ -311,6 +315,7 @@ class PassThroughService : Service() {
                     processingNs += SystemClock.elapsedRealtimeNanos() - receiveStartNs
                     if (produced == 0) break
 
+                    voiceDsp.postProcess(processedBuffer, produced, dspSettings)
                     val writeStartNs = SystemClock.elapsedRealtimeNanos()
                     val packet = processedBuffer.copyOf(produced)
                     if (!outputQueue.offer(packet)) {
@@ -343,6 +348,7 @@ class PassThroughService : Service() {
                     feedbackMode = mode,
                     testMode = testMode,
                     pitchSemiTones = currentPitch,
+                    dspSettings = dspSettings,
                     readMs = (readEndNs - chunkStartNs) / 1_000_000.0,
                     processingMs = processingNs / 1_000_000.0,
                     writeMs = writeNs / 1_000_000.0,

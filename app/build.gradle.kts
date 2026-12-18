@@ -14,8 +14,8 @@ android {
         applicationId = "com.vlm.voicechanger"
         minSdk = 33
         targetSdk = 35
-        versionCode = 6
-        versionName = "1.3.1-stage1-mic-restored"
+        versionCode = 7
+        versionName = "1.4-stage1-manual-dsp"
         ndk {
             abiFilters += "arm64-v8a"
         }

@@ -6,14 +6,19 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Typeface
 import android.os.Bundle
+import android.text.InputType
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.CheckBox
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import com.vlm.voicechanger.audio.AudioMetrics
+import com.vlm.voicechanger.audio.DspSettings
 import com.vlm.voicechanger.audio.PassThroughService
 import com.vlm.voicechanger.audio.TestMode
 import kotlinx.coroutines.CoroutineScope
@@ -33,6 +38,8 @@ class MainActivity : Activity() {
     private lateinit var startButton: Button
     private lateinit var stopButton: Button
     private val testButtons = linkedMapOf<TestMode, RadioButton>()
+    private val dspFields = linkedMapOf<String, EditText>()
+    private lateinit var gateEnabledBox: CheckBox
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -122,6 +129,30 @@ class MainActivity : Activity() {
                 override fun onStartTrackingTouch(seekBar: android.widget.SeekBar) = Unit
                 override fun onStopTrackingTouch(seekBar: android.widget.SeekBar) = Unit
             })
+        })
+
+        content.addView(TextView(this).apply {
+            text = "Manual DSP (live; gains 0 dB = neutral)"
+            setTypeface(typeface, Typeface.BOLD)
+            setPadding(0, dp(16), 0, dp(4))
+        })
+        val dsp = PassThroughService.dspSettingsFlow.value
+        gateEnabledBox = CheckBox(this).apply {
+            text = "Enable noise gate / leakage gate"
+            isChecked = dsp.gateEnabled
+        }
+        content.addView(gateEnabledBox)
+        addDspField(content, "Input gain (dB)", "input", dsp.inputGainDb.toString())
+        addDspField(content, "Output gain (dB)", "output", dsp.outputGainDb.toString())
+        addDspField(content, "Gate threshold (dBFS)", "threshold", dsp.gateThresholdDb.toString())
+        addDspField(content, "Gate hold (ms)", "hold", dsp.gateHoldMs.toString())
+        addDspField(content, "Gate release (ms)", "release", dsp.gateReleaseMs.toString())
+        addDspField(content, "High-pass cutoff (Hz; 0=off)", "highPass", dsp.highPassHz.toString())
+        addDspField(content, "Clarity gain (dB)", "clarityGain", dsp.clarityGainDb.toString())
+        addDspField(content, "Clarity frequency (Hz)", "clarityFrequency", dsp.clarityFrequencyHz.toString())
+        content.addView(Button(this).apply {
+            text = "Apply manual DSP values"
+            setOnClickListener { applyDspSettings() }
         })
 
         content.addView(TextView(this).apply {
@@ -216,6 +247,57 @@ class MainActivity : Activity() {
         }
         startButton.isEnabled = !metrics.running
         stopButton.isEnabled = metrics.running
+    }
+
+    private fun addDspField(parent: LinearLayout, label: String, key: String, initialValue: String) {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        row.addView(TextView(this).apply {
+            text = label
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f)
+        })
+        val input = EditText(this).apply {
+            setText(initialValue)
+            setSingleLine()
+            setSelectAllOnFocus(true)
+            inputType = InputType.TYPE_CLASS_NUMBER or
+                InputType.TYPE_NUMBER_FLAG_DECIMAL or InputType.TYPE_NUMBER_FLAG_SIGNED
+            layoutParams = LinearLayout.LayoutParams(dp(120), ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        dspFields[key] = input
+        row.addView(input)
+        parent.addView(row)
+    }
+
+    private fun applyDspSettings() {
+        try {
+            val updated = DspSettings(
+                inputGainDb = floatField("input", -24.0f..24.0f),
+                outputGainDb = floatField("output", -24.0f..12.0f),
+                gateEnabled = gateEnabledBox.isChecked,
+                gateThresholdDb = floatField("threshold", -80.0f..-20.0f),
+                gateHoldMs = intField("hold", 0..1_000),
+                gateReleaseMs = intField("release", 10..2_000),
+                highPassHz = floatField("highPass", 0.0f..300.0f),
+                clarityGainDb = floatField("clarityGain", -12.0f..12.0f),
+                clarityFrequencyHz = floatField("clarityFrequency", 1_000.0f..6_000.0f),
+            )
+            PassThroughService.dspSettingsFlow.value = updated
+            Toast.makeText(this, "Manual DSP applied", Toast.LENGTH_SHORT).show()
+        } catch (error: Exception) {
+            Toast.makeText(this, error.message ?: "Invalid DSP values", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun floatField(key: String, range: ClosedFloatingPointRange<Float>): Float {
+        val value = dspFields.getValue(key).text.toString().toFloatOrNull()
+        require(value != null && value in range) { "$key must be between ${range.start} and ${range.endInclusive}" }
+        return value
+    }
+
+    private fun intField(key: String, range: IntRange): Int {
+        val value = dspFields.getValue(key).text.toString().toIntOrNull()
+        require(value != null && value in range) { "$key must be between ${range.first} and ${range.last}" }
+        return value
     }
 
     private fun pitchText(pitch: Int): String =
