@@ -67,6 +67,7 @@ class VoiceDspProcessorTest {
         val directCurrent = ShortArray(960) { 10_000 }
 
         repeat(100) {
+            directCurrent.fill(10_000)
             processor.preProcess(directCurrent, directCurrent.size, settings)
         }
 
