@@ -12,6 +12,11 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
 
+    <queries>
+        <package android:name="com.android.soundrecorder" />
+        <package android:name="com.discord" />
+    </queries>
+
     <application
         android:name=".VlmApplication"
         android:allowBackup="true"

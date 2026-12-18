@@ -13,8 +13,8 @@ android {
         applicationId = "com.vlm.voicechanger"
         minSdk = 33
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1-stage1-target-uid"
+        versionCode = 3
+        versionName = "1.1.1-stage1-target-uid"
     }
 
     signingConfigs {
