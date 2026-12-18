@@ -179,13 +179,13 @@ class PassThroughService : Service() {
             check(output.state == AudioTrack.STATE_INITIALIZED) { "Injection AudioTrack is not initialized" }
 
             val input = AudioRecord.Builder()
-                .setAudioSource(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
+                .setAudioSource(MediaRecorder.AudioSource.MIC)
                 .setAudioFormat(inputFormat)
                 .setBufferSizeInBytes(maxOf(minInput, CHUNK_BYTES * 2))
                 .build()
             audioRecord = input
             check(input.state == AudioRecord.STATE_INITIALIZED) {
-                "Physical AudioRecord is not initialized for VOICE_COMMUNICATION"
+                "Physical AudioRecord is not initialized for AudioSource.MIC"
             }
 
             echoCanceler = runCatching {
@@ -232,7 +232,7 @@ class PassThroughService : Service() {
                 setPitchSemiTones(pitchSemiTonesFlow.value)
             }
 
-            val outputQueue = ArrayBlockingQueue<ShortArray>(8)
+            val outputQueue = ArrayBlockingQueue<ShortArray>(4)
             output.play()
             outputWriter = thread(name = "VlmInjectionWriter") {
                 Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
