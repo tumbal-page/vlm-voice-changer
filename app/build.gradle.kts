@@ -14,8 +14,8 @@ android {
         applicationId = "com.vlm.voicechanger"
         minSdk = 33
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.2-stage1-global-pitch"
+        versionCode = 5
+        versionName = "1.3-stage1-aec-buffered"
         ndk {
             abiFilters += "arm64-v8a"
         }

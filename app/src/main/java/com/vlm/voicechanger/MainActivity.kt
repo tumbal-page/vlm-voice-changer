@@ -203,11 +203,13 @@ class MainActivity : Activity() {
             appendLine("Source: ${metrics.testMode}")
             appendLine("Pitch: ${pitchText(metrics.pitchSemiTones.toInt())}")
             appendLine("isClientSilenced: ${metrics.isClientSilenced?.toString() ?: "unknown"}")
+            appendLine("Mic preprocessing: ${metrics.preprocessingStatus}")
             appendLine("minBufferSize in/out: ${metrics.minInputBytes} / ${metrics.minOutputBytes} bytes")
             appendLine("Avg chunk (read+process+write): ${"%.3f".format(Locale.US, metrics.avgChunkMs)} ms")
             appendLine("Avg processing only: ${"%.3f".format(Locale.US, metrics.avgProcessingMs)} ms")
             appendLine("Estimated output queue: $queue")
             appendLine("Underruns: ${metrics.underruns}")
+            appendLine("Dropped output frames: ${metrics.droppedOutputFrames}")
             appendLine("Chunks: ${metrics.chunks}")
             metrics.profilingPath?.let { appendLine("CSV: $it") }
             metrics.error?.let { appendLine("Error: $it") }

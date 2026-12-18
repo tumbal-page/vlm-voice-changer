@@ -14,6 +14,9 @@ import android.media.AudioRecordingConfiguration
 import android.media.AudioTimestamp
 import android.media.AudioTrack
 import android.media.MediaRecorder
+import android.media.audiofx.AcousticEchoCanceler
+import android.media.audiofx.AutomaticGainControl
+import android.media.audiofx.NoiseSuppressor
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -28,7 +31,10 @@ import com.vlm.voicechanger.VlmApplication
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.Executor
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
 
 class PassThroughService : Service() {
@@ -63,6 +69,10 @@ class PassThroughService : Service() {
     private var micHandle: VMicHandle? = null
     private var recordingCallback: AudioManager.AudioRecordingCallback? = null
     private var profilingCsv: ProfilingCsv? = null
+    private var outputWriter: Thread? = null
+    private var echoCanceler: AcousticEchoCanceler? = null
+    private var noiseSuppressor: NoiseSuppressor? = null
+    private var automaticGainControl: AutomaticGainControl? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -131,7 +141,9 @@ class PassThroughService : Service() {
         Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
         var failure: String? = null
         var pitchProcessor: SoundTouch? = null
-        var framesWritten = 0L
+        val framesWritten = AtomicLong()
+        val queuedFrames = AtomicLong()
+        val droppedOutputFrames = AtomicLong()
         try {
             val inputFormat = AudioFormat.Builder()
                 .setSampleRate(SAMPLE_RATE)
@@ -167,14 +179,38 @@ class PassThroughService : Service() {
             check(output.state == AudioTrack.STATE_INITIALIZED) { "Injection AudioTrack is not initialized" }
 
             val input = AudioRecord.Builder()
-                .setAudioSource(MediaRecorder.AudioSource.MIC)
+                .setAudioSource(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
                 .setAudioFormat(inputFormat)
                 .setBufferSizeInBytes(maxOf(minInput, CHUNK_BYTES * 2))
                 .build()
             audioRecord = input
             check(input.state == AudioRecord.STATE_INITIALIZED) {
-                "Physical AudioRecord is not initialized for AudioSource.MIC"
+                "Physical AudioRecord is not initialized for VOICE_COMMUNICATION"
             }
+
+            echoCanceler = runCatching {
+                if (AcousticEchoCanceler.isAvailable()) {
+                    AcousticEchoCanceler.create(input.audioSessionId)?.apply { enabled = true }
+                } else {
+                    null
+                }
+            }.getOrNull()
+            noiseSuppressor = runCatching {
+                if (NoiseSuppressor.isAvailable()) {
+                    NoiseSuppressor.create(input.audioSessionId)?.apply { enabled = true }
+                } else {
+                    null
+                }
+            }.getOrNull()
+            automaticGainControl = runCatching {
+                if (AutomaticGainControl.isAvailable()) {
+                    AutomaticGainControl.create(input.audioSessionId)?.apply { enabled = true }
+                } else {
+                    null
+                }
+            }.getOrNull()
+            val preprocessingStatus = "AEC=${echoCanceler?.enabled == true} " +
+                "NS=${noiseSuppressor?.enabled == true} AGC=${automaticGainControl?.enabled == true}"
 
             val callback = object : AudioManager.AudioRecordingCallback() {
                 override fun onRecordingConfigChanged(configs: List<AudioRecordingConfiguration>) {
@@ -196,7 +232,34 @@ class PassThroughService : Service() {
                 setPitchSemiTones(pitchSemiTonesFlow.value)
             }
 
+            val outputQueue = ArrayBlockingQueue<ShortArray>(8)
             output.play()
+            outputWriter = thread(name = "VlmInjectionWriter") {
+                Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
+                try {
+                    while (!stopRequested) {
+                        val samples = outputQueue.poll(100, TimeUnit.MILLISECONDS) ?: continue
+                        queuedFrames.addAndGet(-samples.size.toLong())
+                        var offset = 0
+                        while (offset < samples.size && !stopRequested) {
+                            val written = output.write(samples, offset, samples.size - offset)
+                            if (written < 0) throw IllegalStateException("AudioTrack.write failed: $written")
+                            if (written == 0) {
+                                Thread.yield()
+                            } else {
+                                offset += written
+                                framesWritten.addAndGet(written.toLong())
+                            }
+                        }
+                    }
+                } catch (error: Throwable) {
+                    if (!stopRequested) {
+                        failure = error.message ?: error.javaClass.simpleName
+                        stopRequested = true
+                        runCatching { audioRecord?.stop() }
+                    }
+                }
+            }
             input.startRecording()
             _metrics.value = AudioMetrics(
                 running = true,
@@ -207,6 +270,7 @@ class PassThroughService : Service() {
                 feedbackMode = mode,
                 testMode = testModeFlow.value,
                 pitchSemiTones = pitchSemiTonesFlow.value,
+                preprocessingStatus = preprocessingStatus,
                 profilingPath = profiler.path,
             )
             updateNotification("Running • $mode")
@@ -240,7 +304,6 @@ class PassThroughService : Service() {
                 processor.putSamples(buffer, read)
                 var processingNs = SystemClock.elapsedRealtimeNanos() - readEndNs
                 var writeNs = 0L
-                var producedFrames = 0
 
                 while (!stopRequested) {
                     val receiveStartNs = SystemClock.elapsedRealtimeNanos()
@@ -249,28 +312,28 @@ class PassThroughService : Service() {
                     if (produced == 0) break
 
                     val writeStartNs = SystemClock.elapsedRealtimeNanos()
-                    var offset = 0
-                    while (offset < produced && !stopRequested) {
-                        val written = output.write(processedBuffer, offset, produced - offset)
-                        if (written < 0) throw IllegalStateException("AudioTrack.write failed: $written")
-                        if (written == 0) {
-                            Thread.yield()
-                        } else {
-                            offset += written
+                    val packet = processedBuffer.copyOf(produced)
+                    if (!outputQueue.offer(packet)) {
+                        outputQueue.poll()?.let { dropped ->
+                            queuedFrames.addAndGet(-dropped.size.toLong())
+                            droppedOutputFrames.addAndGet(dropped.size.toLong())
                         }
+                        check(outputQueue.offer(packet)) { "Cannot enqueue injection audio" }
                     }
+                    queuedFrames.addAndGet(produced.toLong())
                     writeNs += SystemClock.elapsedRealtimeNanos() - writeStartNs
-                    producedFrames += produced
                 }
                 val chunkEndNs = SystemClock.elapsedRealtimeNanos()
                 if (stopRequested) break
 
                 chunks++
-                framesWritten += producedFrames
                 totalChunkNs += chunkEndNs - chunkStartNs
                 totalProcessingNs += processingNs
                 if (chunks % 10L == 0L) {
-                    estimatedQueueMs = estimateOutputQueueMs(output, framesWritten)
+                    estimatedQueueMs = estimateOutputQueueMs(
+                        output,
+                        framesWritten.get() + queuedFrames.get(),
+                    )
                 }
                 val underruns = output.underrunCount
                 val testMode = testModeFlow.value
@@ -286,6 +349,7 @@ class PassThroughService : Service() {
                     chunkMs = (chunkEndNs - chunkStartNs) / 1_000_000.0,
                     outputQueueMs = estimatedQueueMs,
                     underruns = underruns,
+                    droppedOutputFrames = droppedOutputFrames.get(),
                     isClientSilenced = clientSilenced,
                 )
 
@@ -298,6 +362,7 @@ class PassThroughService : Service() {
                         avgProcessingMs = totalProcessingNs.toDouble() / chunks / 1_000_000.0,
                         estimatedOutputQueueMs = estimatedQueueMs,
                         underruns = underruns,
+                        droppedOutputFrames = droppedOutputFrames.get(),
                         chunks = chunks,
                         testMode = testMode,
                         pitchSemiTones = currentPitch,
@@ -318,9 +383,13 @@ class PassThroughService : Service() {
                 runCatching { input?.unregisterAudioRecordingCallback(callback) }
             }
             recordingCallback = null
+            runCatching { echoCanceler?.release() }
+            runCatching { noiseSuppressor?.release() }
+            runCatching { automaticGainControl?.release() }
             runCatching { input?.stop() }
-            runCatching { input?.release() }
             runCatching { output?.stop() }
+            if (outputWriter !== Thread.currentThread()) outputWriter?.join(2_000)
+            runCatching { input?.release() }
             runCatching { output?.release() }
             runCatching { pitchProcessor?.close() }
             runCatching { micHandle?.close() }
@@ -329,6 +398,10 @@ class PassThroughService : Service() {
             audioTrack = null
             micHandle = null
             profilingCsv = null
+            outputWriter = null
+            echoCanceler = null
+            noiseSuppressor = null
+            automaticGainControl = null
             synchronized(lifecycleLock) { worker = null }
             _metrics.value = _metrics.value.copy(
                 running = false,

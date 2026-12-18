@@ -19,7 +19,7 @@ class ProfilingCsv(context: Context) {
     init {
         check(directory.exists() || directory.mkdirs()) { "Cannot create profiling directory" }
         writer = file.bufferedWriter().apply {
-            appendLine("elapsed_realtime_ns,chunk,feedback_mode,test_mode,pitch_semitones,read_ms,processing_ms,write_ms,chunk_ms,output_queue_ms,underruns,is_client_silenced")
+            appendLine("elapsed_realtime_ns,chunk,feedback_mode,test_mode,pitch_semitones,read_ms,processing_ms,write_ms,chunk_ms,output_queue_ms,underruns,dropped_output_frames,is_client_silenced")
             flush()
         }
     }
@@ -37,6 +37,7 @@ class ProfilingCsv(context: Context) {
         chunkMs: Double,
         outputQueueMs: Double?,
         underruns: Int,
+        droppedOutputFrames: Long,
         isClientSilenced: Boolean?,
     ) {
         val current = writer ?: return
@@ -51,6 +52,7 @@ class ProfilingCsv(context: Context) {
         current.append(chunkMs.toString()).append(',')
         current.append(outputQueueMs?.toString() ?: "").append(',')
         current.append(underruns.toString()).append(',')
+        current.append(droppedOutputFrames.toString()).append(',')
         current.appendLine(isClientSilenced?.toString() ?: "unknown")
         if (++rows % 50 == 0) current.flush()
     }
