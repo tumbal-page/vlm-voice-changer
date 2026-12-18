@@ -3,6 +3,7 @@ package com.vlm.voicechanger.audio
 enum class FeedbackMode {
     EXCLUDE_OWN_UID,
     UNPROCESSED_FALLBACK,
+    TARGET_SOUND_RECORDER,
 }
 
 data class AudioMetrics(

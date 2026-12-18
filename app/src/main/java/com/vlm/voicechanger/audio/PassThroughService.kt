@@ -162,6 +162,11 @@ class PassThroughService : Service() {
             val mission = AudioMission(
                 format = outputFormat,
                 excludedUid = if (mode == FeedbackMode.EXCLUDE_OWN_UID) Process.myUid() else null,
+                targetUid = if (mode == FeedbackMode.TARGET_SOUND_RECORDER) {
+                    packageManager.getPackageUid("com.android.soundrecorder", 0)
+                } else {
+                    null
+                },
             )
             val handle = VMicEngine(application).deployMic(mission)
             micHandle = handle

@@ -6,12 +6,13 @@ import android.media.MediaRecorder
 class AudioMission(
     val format: AudioFormat,
     val excludedUid: Int? = null,
+    val targetUid: Int? = null,
     presets: IntArray? = null,
 ) {
     val presets: IntArray = if (presets != null && presets.isNotEmpty()) presets else DEFAULT_PRESETS
 
     fun withFormat(newFormat: AudioFormat): AudioMission =
-        AudioMission(newFormat, excludedUid, presets)
+        AudioMission(newFormat, excludedUid, targetUid, presets)
 
     companion object {
         val DEFAULT_PRESETS = intArrayOf(

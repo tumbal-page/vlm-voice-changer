@@ -8,6 +8,7 @@ import android.media.audiopolicy.AudioMix
 import android.media.audiopolicy.AudioMixingRule
 import android.media.audiopolicy.AudioPolicy
 import android.os.Looper
+import android.util.Log
 import com.indidevs.virtumic.core.AudioMission
 
 internal class StandardLoopbackPolicySession(
@@ -23,15 +24,20 @@ internal class StandardLoopbackPolicySession(
         val ruleBuilder = AudioMixingRule.Builder()
             .setTargetMixRole(AudioMixingRule.MIX_ROLE_INJECTOR)
 
-        val excludedUid = mission.excludedUid
-        if (excludedUid != null) {
-            ruleBuilder.excludeMixRule(AudioMixingRule.RULE_MATCH_UID, excludedUid)
+        val targetUid = mission.targetUid
+        if (targetUid != null) {
+            ruleBuilder.addMixRule(AudioMixingRule.RULE_MATCH_UID, targetUid)
         } else {
-            mission.presets.forEach { preset ->
-                ruleBuilder.addMixRule(
-                    AudioMixingRule.RULE_MATCH_ATTRIBUTE_CAPTURE_PRESET,
-                    AudioAttributes.Builder().setCapturePreset(preset).build(),
-                )
+            val excludedUid = mission.excludedUid
+            if (excludedUid != null) {
+                ruleBuilder.excludeMixRule(AudioMixingRule.RULE_MATCH_UID, excludedUid)
+            } else {
+                mission.presets.forEach { preset ->
+                    ruleBuilder.addMixRule(
+                        AudioMixingRule.RULE_MATCH_ATTRIBUTE_CAPTURE_PRESET,
+                        AudioAttributes.Builder().setCapturePreset(preset).build(),
+                    )
+                }
             }
         }
 
@@ -42,6 +48,10 @@ internal class StandardLoopbackPolicySession(
         policy = policyBuilder.addMix(injectionMix).build()
         val result = audioManager.registerAudioPolicy(policy)
         check(result == AudioManager.SUCCESS) { "AudioPolicy registration failed: $result" }
+        Log.i(
+            "VlmPolicy",
+            "Injector registered targetUid=${mission.targetUid} excludedUid=${mission.excludedUid} presets=${mission.presets.contentToString()}",
+        )
     }
 
     fun createTrack(): AudioTrack? = try {

@@ -39,6 +39,7 @@ class MainActivity : Activity() {
     private lateinit var testGroup: RadioGroup
     private lateinit var modeA: RadioButton
     private lateinit var modeB: RadioButton
+    private lateinit var modeC: RadioButton
     private val testButtons = linkedMapOf<TestMode, RadioButton>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -120,14 +121,19 @@ class MainActivity : Activity() {
             id = View.generateViewId()
             text = "Mode B — presets + UNPROCESSED input"
         }
+        modeC = RadioButton(this).apply {
+            id = View.generateViewId()
+            text = "Mode C — inject target Perekam (UID)"
+        }
         feedbackGroup.addView(modeA)
         feedbackGroup.addView(modeB)
+        feedbackGroup.addView(modeC)
         feedbackGroup.check(modeA.id)
         feedbackGroup.setOnCheckedChangeListener { _, checkedId ->
-            selectedMode = if (checkedId == modeB.id) {
-                FeedbackMode.UNPROCESSED_FALLBACK
-            } else {
-                FeedbackMode.EXCLUDE_OWN_UID
+            selectedMode = when (checkedId) {
+                modeB.id -> FeedbackMode.UNPROCESSED_FALLBACK
+                modeC.id -> FeedbackMode.TARGET_SOUND_RECORDER
+                else -> FeedbackMode.EXCLUDE_OWN_UID
             }
         }
         content.addView(feedbackGroup)
@@ -224,9 +230,16 @@ class MainActivity : Activity() {
         stopButton.isEnabled = metrics.running
         modeA.isEnabled = !metrics.running
         modeB.isEnabled = !metrics.running
+        modeC.isEnabled = !metrics.running
         if (metrics.running) {
             selectedMode = metrics.feedbackMode
-            feedbackGroup.check(if (selectedMode == FeedbackMode.EXCLUDE_OWN_UID) modeA.id else modeB.id)
+            feedbackGroup.check(
+                when (selectedMode) {
+                    FeedbackMode.EXCLUDE_OWN_UID -> modeA.id
+                    FeedbackMode.UNPROCESSED_FALLBACK -> modeB.id
+                    FeedbackMode.TARGET_SOUND_RECORDER -> modeC.id
+                }
+            )
         }
     }
 
